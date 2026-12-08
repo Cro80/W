@@ -332,12 +332,17 @@ R.survey=()=>{$("#svq").innerHTML=SV.map((x,n)=>{const v=S.sv[x.k];let h="";
  return `<div class="sq" style="animation:slide .5s ${n*.06}s backwards"><h4>${AR(n+1)}. ${x.t}</h4>${h}</div>`}).join("");
  $("#svq").querySelectorAll("button").forEach(b=>b.onclick=()=>{const k=b.dataset.k,v=b.dataset.v;if(b.dataset.m){const a=S.sv[k]||[];S.sv[k]=a.includes(v)?a.filter(z=>z!==v):[...a,v]}else S.sv[k]=isNaN(v)?v:+v;save();tone(700,.08,"triangle",.06);const y=window.scrollY;R.survey();scrollTo(0,y)});
  $("#svq").querySelector("textarea").oninput=e=>{S.sv[e.target.dataset.k]=e.target.value;save()}};
-/* ضعي هنا رابط Google Apps Script (اختياري) لحفظ الردود في Google Sheets */
-const SHEET_URL="";
+/* تسجيل الزيارات والشهادات والاستبيان في Google Sheets */
+const SHEET_URL="https://script.google.com/macros/s/AKfycbxrRXlH_Ly1gHiRWkK-XyaiurZAQbxtImc_pOPtglGUVdedL7FtIW0kabQOy_J1JTdWqg/exec";
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+let VID="";try{VID=localStorage.getItem("hqVid")||uid();localStorage.setItem("hqVid",VID)}catch(e){VID=uid()}
+function track(type){if(!SHEET_URL)return;const d={type,vid:VID};
+ if(type!=="visit"){const sc=score(),pct=Math.round(sc/Q.length*100);Object.assign(d,S.sv,{name:S.name,score:sc,total:Q.length,pct,level:pct>=90?"قائدة متميزة":pct>=75?"قائدة متمكنة":pct>=50?"قائدة في طور التمكن":"قائدة في رحلة النمو",q4:(S.sv.q4||[]).join("، ")})}
+ try{fetch(SHEET_URL,{method:"POST",mode:"no-cors",keepalive:true,body:JSON.stringify(d)}).catch(()=>{})}catch(e){}}
+try{if(!sessionStorage.getItem("hqSeen")){sessionStorage.setItem("hqSeen","1");track("visit")}}catch(e){track("visit")}
 $("#svSend").onclick=()=>{const miss=SV.filter(x=>!x.opt&&(!S.sv[x.k]||(Array.isArray(S.sv[x.k])&&!S.sv[x.k].length)));
  if(miss.length){sBad();toast("فضلًا أجيبي عن جميع الأسئلة ("+AR(miss.length)+" متبقية)");return}
- if(SHEET_URL)try{fetch(SHEET_URL,{method:"POST",mode:"no-cors",body:JSON.stringify({name:S.name,score:score(),...S.sv,q4:(S.sv.q4||[]).join("، "),time:new Date().toISOString()})})}catch(e){}
- S.svDone=true;save();conf({particleCount:220,spread:160});show("cert")};
+ S.svDone=true;save();track("submit");conf({particleCount:220,spread:160});show("cert")};
 /* certificate */
 async function drawCert(){const img=$("#certImg");if(!img.complete)await new Promise(r=>img.onload=r);try{await document.fonts.load('900 60px "Tajawal"')}catch(e){}
  const c=$("#cv"),W=img.naturalWidth,H=img.naturalHeight;c.width=W;c.height=H;const x=c.getContext("2d");x.drawImage(img,0,0);
@@ -347,8 +352,8 @@ async function drawCert(){const img=$("#certImg");if(!img.complete)await new Pro
  const gr=x.createLinearGradient(0,cy-fs,0,cy);gr.addColorStop(0,"#0f5541");gr.addColorStop(1,"#0b3b2e");x.fillStyle=gr;x.fillText(S.name,cx,cy);
  x.fillStyle="#c9a24a";x.fillRect(W*.27,H*.483,W*.38,H*.003)}
 R.cert=()=>{drawCert()};
-$("#dlPng").onclick=async()=>{await drawCert();const a=document.createElement("a");a.download="شهادة - "+S.name+".png";a.href=$("#cv").toDataURL("image/png");a.click();toast("تم تحميل الصورة ✓")};
-$("#dlPdf").onclick=async()=>{await drawCert();if(!window.jspdf){toast("تعذر تحميل مكتبة PDF — تحققي من الاتصال");return}const c=$("#cv"),p=new jspdf.jsPDF({orientation:"landscape",unit:"px",format:[c.width,c.height]});p.addImage(c.toDataURL("image/jpeg",.95),"JPEG",0,0,c.width,c.height);p.save("شهادة - "+S.name+".pdf");toast("تم تحميل ملف PDF ✓")};
+$("#dlPng").onclick=async()=>{await drawCert();const a=document.createElement("a");a.download="شهادة - "+S.name+".png";a.href=$("#cv").toDataURL("image/png");a.click();track("download");toast("تم تحميل الصورة ✓")};
+$("#dlPdf").onclick=async()=>{await drawCert();if(!window.jspdf){toast("تعذر تحميل مكتبة PDF — تحققي من الاتصال");return}const c=$("#cv"),p=new jspdf.jsPDF({orientation:"landscape",unit:"px",format:[c.width,c.height]});p.addImage(c.toDataURL("image/jpeg",.95),"JPEG",0,0,c.width,c.height);p.save("شهادة - "+S.name+".pdf");track("download");toast("تم تحميل ملف PDF ✓")};
 $("#toRes").onclick=()=>show("result");
 $("#restart").onclick=()=>{if(confirm("سيتم مسح التقدم والبدء من جديد، هل أنتِ متأكدة؟")){localStorage.removeItem(KEY);location.reload()}};
 /* 3D background */
