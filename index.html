@@ -197,7 +197,7 @@ h1,h2,h3{font-family:'Reem Kufi',Tajawal}
   <h1 class="gold">حين تتحدث القيادة</h1>
   <p class="sub">الاستعداد لمقابلة فريق التقويم الخارجي وكيفية الإجابة عن الأسئلة</p>
   <div class="info"><div><b class="gold">6</b><span>محطات قيادية</span></div><div><b class="gold">14</b><span>سؤالًا من واقع الممارسة</span></div><div><b class="gold">1</b><span>استبيان قياس أثر</span></div><div><b class="gold">🏅</b><span>شهادة باسمك</span></div></div>
-  <div class="field"><label for="nm">اكتبي اسمك كما سيظهر في الشهادة</label><input id="nm" maxlength="50" placeholder="الاسم الثلاثي" autocomplete="name"></div>
+  <div class="field"><label for="nm">اكتبي اسمك كما سيظهر في الشهادة</label><input id="nm" maxlength="50" placeholder="الاسم الثلاثي أو الرباعي" autocomplete="name"></div>
   <button class="btn" id="goMap">انطلقي إلى المحطات ←</button>
   <p class="note">إعداد وتقديم: وضحاء مفرح السبيعي</p>
 </div></section>
@@ -271,8 +271,13 @@ const R={};
 const po=$("#poster");addEventListener("pointermove",e=>{if(S.scr!=="intro")return;const x=e.clientX/innerWidth-.5,y=e.clientY/innerHeight-.5;po.style.transform=`rotateY(${x*14}deg) rotateX(${-y*14}deg)`});
 $("#startBtn").onclick=()=>{tone(392,.3,"triangle");$("#intro").classList.add("zoom");setTimeout(()=>{const d=$("#door");d.classList.add("on");requestAnimationFrame(()=>requestAnimationFrame(()=>d.classList.add("open")));tone(196,1.2,"sine",.08);setTimeout(()=>{sOk();conf({origin:{y:.5},particleCount:120})},1600);setTimeout(()=>{d.style.transition="opacity .7s";d.style.opacity=0;show("welcome");$("#intro").classList.remove("zoom");setTimeout(()=>{d.className="";d.style.opacity="";d.style.transition=""},800)},3300)},1100)};
 /* welcome */
-R.welcome=()=>{$("#nm").value=S.name||""};
-$("#goMap").onclick=()=>{const v=$("#nm").value.trim().replace(/\s+/g," ");if(v.length<3){toast("فضلًا اكتبي اسمك أولًا ✍️");$("#nm").focus();return}S.name=v;save();show("map")};
+R.welcome=()=>{$("#nm").value=S.name||"";$("#nm").readOnly=!!S.svDone};
+const validName=v=>{const w=v.replace(/(^| )(عبد|أبو|ابو|أم|ام|آل) /g,"$1$2_").split(" ").filter(x=>!/^(بن|بنت|ابن)$/.test(x));return w.length>=3&&w.length<=4&&w.every(x=>/^[\p{L}\p{M}_]{2,}$/u.test(x))};
+$("#goMap").onclick=async()=>{if(S.svDone){show("map");return}const v=$("#nm").value.trim().replace(/\s+/g," ");
+ if(!validName(v)){toast("فضلًا اكتبي اسمك الثلاثي أو الرباعي ✍️");$("#nm").focus();return}
+ const b=$("#goMap");b.disabled=true;toast("جارٍ التحقق من الاسم…");let used=false;
+ try{used=(await (await fetch(SHEET_URL+"?name="+encodeURIComponent(v))).json()).used}catch(e){}
+ b.disabled=false;if(used){sBad();toast("هذا الاسم سبق له المشاركة ولا يمكن تكرارها");return}S.name=v;save();show("map")};
 $("#nm").addEventListener("keydown",e=>e.key==="Enter"&&$("#goMap").click());
 /* map */
 const stDone=i=>STATIONS[i].q.every(q=>S.ans[q]!==undefined&&S.ans[q]===Q[q].a);
@@ -336,13 +341,18 @@ R.survey=()=>{$("#svq").innerHTML=SV.map((x,n)=>{const v=S.sv[x.k];let h="";
 const SHEET_URL="https://script.google.com/macros/s/AKfycbxrRXlH_Ly1gHiRWkK-XyaiurZAQbxtImc_pOPtglGUVdedL7FtIW0kabQOy_J1JTdWqg/exec";
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 let VID="";try{VID=localStorage.getItem("hqVid")||uid();localStorage.setItem("hqVid",VID)}catch(e){VID=uid()}
-function track(type){if(!SHEET_URL)return;const d={type,vid:VID};
+async function track(type){if(!SHEET_URL)return "";const d={type,vid:VID};
  if(type!=="visit"){const sc=score(),pct=Math.round(sc/Q.length*100);Object.assign(d,S.sv,{name:S.name,score:sc,total:Q.length,pct,level:pct>=90?"قائدة متميزة":pct>=75?"قائدة متمكنة":pct>=50?"قائدة في طور التمكن":"قائدة في رحلة النمو",q4:(S.sv.q4||[]).join("، ")})}
- try{fetch(SHEET_URL,{method:"POST",mode:"no-cors",keepalive:true,body:JSON.stringify(d)}).catch(()=>{})}catch(e){}}
+ if(type==="submit")d.vid=S.rid||(S.rid=uid(),save(),S.rid);
+ try{const r=await fetch(SHEET_URL,{method:"POST",keepalive:true,body:JSON.stringify(d)});return await r.text()}catch(e){return ""}}
 try{if(!sessionStorage.getItem("hqSeen")){sessionStorage.setItem("hqSeen","1");track("visit")}}catch(e){track("visit")}
-$("#svSend").onclick=()=>{const miss=SV.filter(x=>!x.opt&&(!S.sv[x.k]||(Array.isArray(S.sv[x.k])&&!S.sv[x.k].length)));
+$("#svSend").onclick=async()=>{const miss=SV.filter(x=>!x.opt&&(!S.sv[x.k]||(Array.isArray(S.sv[x.k])&&!S.sv[x.k].length)));
  if(miss.length){sBad();toast("فضلًا أجيبي عن جميع الأسئلة ("+AR(miss.length)+" متبقية)");return}
- S.svDone=true;save();track("submit");conf({particleCount:220,spread:160});show("cert")};
+ if(!validName(S.name)){toast("فضلًا اكتبي اسمك الثلاثي أو الرباعي");show("welcome");return}
+ const btn=$("#svSend");btn.disabled=true;toast("جارٍ الإرسال…");const res=await track("submit");btn.disabled=false;
+ if(res==="duplicate"){sBad();toast("هذا الاسم سبق له المشاركة ولا يمكن تكرارها");return}
+ if(res!=="ok"){sBad();toast("تعذر الإرسال، تحققي من الاتصال وحاولي مرة أخرى");return}
+ S.svDone=true;save();conf({particleCount:220,spread:160});show("cert")};
 /* certificate */
 async function drawCert(){const img=$("#certImg");if(!img.complete)await new Promise(r=>img.onload=r);try{await document.fonts.load('900 60px "Tajawal"')}catch(e){}
  const c=$("#cv"),W=img.naturalWidth,H=img.naturalHeight;c.width=W;c.height=H;const x=c.getContext("2d");x.drawImage(img,0,0);
